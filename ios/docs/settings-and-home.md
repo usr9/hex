@@ -71,7 +71,8 @@ each page's title lined up with its cards' leading edge. An iPhone (compact widt
   learned below the switch), and under **Advanced**, Record typing logs (off
   by default) with its Typing logs viewer while it's on; last, under **Feedback**, what
   Send feedback sends and when (only in a build with a report key).
-- **Labs**, in four groups: **Dictation**: Two-language dictation, Voice isolation and Clean up with Apple Intelligence;
+- **Labs**, in four groups: **Dictation**: Two-language dictation, Voice isolation, Clean up with Apple Intelligence
+  and, only on an iPad, Hold ⌥↓ to dictate (a menu: Off, While held, Start and stop);
   **Languages**: Hinglish (Hindi in Latin letters), Greeklish (Greek in Latin letters),
   Korean keyboard (두벌식), Swipe typing in more languages and German spatial autocorrect
   (greyed, its value kept, unless Autocorrect and Spatial autocorrect are on); **Keyboard

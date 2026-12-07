@@ -74,7 +74,7 @@ struct KeyboardSettingsPage: View {
 
     /// Hex is an iPhone app, so on an iPad its idiom says phone; the device's model doesn't.
     /// There the keyboard has Apple's iPad rows: no number row, and key flicks instead.
-    private static let runsOnIPad = UIDevice.current.model.hasPrefix("iPad")
+    static let runsOnIPad = UIDevice.current.model.hasPrefix("iPad")
 
     private var fullKeyboard: Bool {
         _ = revision

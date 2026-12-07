@@ -38,8 +38,11 @@ extension KeyboardTextTarget {
 @MainActor
 final class DocumentProxyTextTarget: KeyboardTextTarget {
     let proxy: () -> UITextDocumentProxy?
+    /// Just before each of Hex's own edits and cursor moves.
+    private let willEdit: () -> Void
 
-    init(_ proxy: @escaping () -> UITextDocumentProxy?) {
+    init(willEdit: @escaping () -> Void = {}, _ proxy: @escaping () -> UITextDocumentProxy?) {
+        self.willEdit = willEdit
         self.proxy = proxy
     }
 
@@ -58,9 +61,18 @@ final class DocumentProxyTextTarget: KeyboardTextTarget {
         guard let proxy = proxy() else { return nil }
         return TypingLogTraits.documentIdentifier(of: proxy)
     }
-    func insertText(_ text: String) { proxy()?.insertText(text) }
-    func deleteBackward() { proxy()?.deleteBackward() }
-    func adjustTextPosition(byCharacterOffset offset: Int) { proxy()?.adjustTextPosition(byCharacterOffset: offset) }
+    func insertText(_ text: String) {
+        willEdit()
+        proxy()?.insertText(text)
+    }
+    func deleteBackward() {
+        willEdit()
+        proxy()?.deleteBackward()
+    }
+    func adjustTextPosition(byCharacterOffset offset: Int) {
+        willEdit()
+        proxy()?.adjustTextPosition(byCharacterOffset: offset)
+    }
 }
 
 

@@ -6836,6 +6836,56 @@
           }
         }
       }
+    },
+    "Hold ⌥↓ to dictate" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 ⌥↓ 听写"
+          }
+        }
+      }
+    },
+    "Hold Option and Down Arrow to dictate" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住 Option 和下箭头键听写"
+          }
+        }
+      }
+    },
+    "On a hardware keyboard, while Hex is the keyboard in use. Dictates at the end of the text; ↓ or → held there does the same." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于外接键盘，且当前键盘为 Hex。在文本末尾听写；在末尾按住 ↓ 或 → 效果相同。"
+          }
+        }
+      }
+    },
+    "While held" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按住时"
+          }
+        }
+      }
+    },
+    "Start and stop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开始和停止"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

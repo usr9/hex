@@ -14,7 +14,7 @@ final class KeyboardViewController: UIInputViewController {
     /// When this keyboard process started (its first load): its Full Access reports' generation.
     private static let processLaunchedAt = Date().timeIntervalSince1970
     private var surface: UIView?
-    private var fullKeyboard: FullKeyboardView?
+    private(set) var fullKeyboard: FullKeyboardView?
     /// The dictation bar's emoji panel, at the full keyboard's height while it's open, and
     /// the index it reads (kept while the keyboard runs, as the full keyboard's).
     private var barEmojiPanel: EmojiPanelView?
@@ -51,11 +51,26 @@ final class KeyboardViewController: UIInputViewController {
     private var didWarmLexicon = false
     /// Learn how I type: what becomes of each dictation Hex inserts.
     private let dictationEdits = DictationEditTracker()
-    private lazy var documentTarget = DocumentProxyTextTarget { [weak self] in self?.textDocumentProxy }
+    private lazy var documentTarget = DocumentProxyTextTarget(
+        willEdit: { [weak self] in self?.noteOwnEdit() }
+    ) { [weak self] in self?.textDocumentProxy }
+    /// Settings › Labs › Hold ⌥↓ to dictate (iPad) as of the last bridge sync, and the keys as
+    /// the field's reports show them (`KeyboardViewController+HardwareKeys`).
+    var hardwareKeyDictation = HardwareKeyDictation.off
+    var hardwareHold = HardwareHoldGesture()
+    var hardwareReleaseWork: DispatchWorkItem?
+    /// The dictation under way was started by a hold that letting go finishes.
+    var dictatingFromHardwareHold = false
+    /// Awake off screen for those keys (`wakeForHardwareKeys`), at least until this time.
+    private var awakeOffScreenUntil: TimeInterval?
+    /// When the keyboard last hid with a dictation under way, which that finishes.
+    private(set) var hidDictatingAt: TimeInterval = 0
+    /// The window the keyboard was last in, which stays when iPadOS takes the keys out of it.
+    private weak var lastWindow: UIWindow?
     /// Type as I speak: the live words in the field while recording.
     private lazy var liveTyping = KeyboardLiveTyping(target: documentTarget)
     /// Record typing logs: the process's logger while the experiment is on.
-    private var typingLog: TypingLogger?
+    private(set) var typingLog: TypingLogger?
     /// The field the current typing log session is for.
     private var typingLogTraits: TypingLogTraits?
     /// Follows dictations for typing logs' outcomes, apart from Learn how I type's tracker.
@@ -65,7 +80,7 @@ final class KeyboardViewController: UIInputViewController {
     private var translationNoteWork: DispatchWorkItem?
     /// How long the note that a dictation went in as spoken stays up.
     static let translationNoteDuration: TimeInterval = 8
-    private var isShown = false
+    private(set) var isShown = false
     private var isSyncingFromBridge = false
     /// Retired while a newer Hex keyboard sits over this one in the same field (`KeyboardsOnScreen`):
     /// keeps listening and restores its surface if the newer one goes away.
@@ -153,6 +168,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         reportFullAccess(force: true)
         isRetired = false
+        awakeOffScreenUntil = nil
         autoStartPending = true
         coldStartJobID = UUID().uuidString
         lastSettingsSyncAt = 0
@@ -170,6 +186,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        lastWindow = view.window
         // iOS holds back touches near the screen's side edges in a keyboard's window while it
         // waits to see whether they start a system gesture: on an iPhone they reached the keys
         // about 80 ms late (Record typing logs), so q, a, p, l, shift and delete lagged and
@@ -260,6 +277,11 @@ final class KeyboardViewController: UIInputViewController {
         TypingJournal.sharedIfEnabled()?.flush()
         AdaptiveTouch.current?.save()
         isShown = false
+        awakeOffScreenUntil = nil
+        if viewModel.stagePhase == .starting || viewModel.stagePhase == .recording {
+            hidDictatingAt = Date().timeIntervalSince1970
+        }
+        forgetHardwareHold()
         Self.onScreen.disappeared(keyboardID)
         launchWork.forEach { $0.cancel() }
         launchWork = []
@@ -365,6 +387,7 @@ final class KeyboardViewController: UIInputViewController {
         liveTyping.checkSent()
         observeDictationEdits(fromKeys: false)
         noteHostTextChange()
+        readHardwareHold()
     }
 
     /// The cursor moved or a selection changed: a Hangul run that is no longer right before
@@ -634,6 +657,8 @@ final class KeyboardViewController: UIInputViewController {
         barCoreHaptics?.tearDown()
         barCoreHaptics = nil
         isShown = false
+        awakeOffScreenUntil = nil
+        forgetHardwareHold()
         isRetired = true
         launchWork.forEach { $0.cancel() }
         launchWork = []
@@ -657,6 +682,43 @@ final class KeyboardViewController: UIInputViewController {
         if viewIfLoaded?.window != nil {
             scheduleLaunchWork()
         }
+    }
+
+    /// With a hardware keyboard, iPadOS may say the keyboard disappeared at the first key and
+    /// still keep it connected to the field: it goes on reporting the cursor and takes text.
+    /// A hold there dictates with the keyboard as awake as on screen, until it is over.
+    func wakeForHardwareKeys() -> Bool {
+        if isShown { return true }
+        guard !isRetired, hasFullAccess, viewIfLoaded?.window == nil else { return false }
+        isShown = true
+        awakeOffScreenUntil = Date().timeIntervalSince1970 + Self.awakeOffScreenGrace
+        lastSettingsSyncAt = 0
+        syncFromBridge(animated: false)
+        schedulePoll(force: true)
+        return true
+    }
+
+    /// How long the keyboard stays awake off screen once nothing is dictating, so a dictation
+    /// that just finished goes in.
+    private static let awakeOffScreenGrace: TimeInterval = 2
+
+    private func sleepOffScreenIfDone(now: TimeInterval) {
+        guard let until = awakeOffScreenUntil else { return }
+        guard viewIfLoaded?.window == nil else {
+            awakeOffScreenUntil = nil
+            return
+        }
+        guard !hardwareHold.isHeld, viewModel.stagePhase == .idle || viewModel.stagePhase == .failed else {
+            awakeOffScreenUntil = now + Self.awakeOffScreenGrace
+            return
+        }
+        guard now >= until else { return }
+        awakeOffScreenUntil = nil
+        isShown = false
+        liveTyping.keyboardWillHide()
+        localDictation.keyboardWillHide()
+        pollTimer?.invalidate()
+        pollTimer = nil
     }
 
     private func configureView() {
@@ -763,7 +825,7 @@ final class KeyboardViewController: UIInputViewController {
                 TypingLogField("inserted", .string(" ")),
                 TypingLogField("src", .string("bar")),
             ])
-            self?.textDocumentProxy.insertText(" ")
+            self?.documentTarget.insertText(" ")
             self?.observeDictationEdits(fromKeys: true)
             self?.typingLog?.context("space")
         }
@@ -772,14 +834,14 @@ final class KeyboardViewController: UIInputViewController {
                 TypingLogField("offset", .int(offset)),
                 TypingLogField("src", .string("bar")),
             ])
-            self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
+            self?.documentTarget.adjustTextPosition(byCharacterOffset: offset)
         }
         viewModel.onInsertText = { [weak self] text in
             self?.typingLog?.edit("insert", [
                 TypingLogField("inserted", .string(text)),
                 TypingLogField("src", .string("bar")),
             ])
-            self?.textDocumentProxy.insertText(text)
+            self?.documentTarget.insertText(text)
             self?.observeDictationEdits(fromKeys: true)
         }
         viewModel.onEmojiTap = { [weak self] in self?.openBarEmojiPanel() }
@@ -791,7 +853,7 @@ final class KeyboardViewController: UIInputViewController {
                     TypingLogField("src", .string("bar")),
                 ])
             }
-            self?.textDocumentProxy.deleteBackward()
+            self?.documentTarget.deleteBackward()
             self?.observeDictationEdits(fromKeys: true)
         }
         viewModel.onReturn = { [weak self] in
@@ -804,7 +866,7 @@ final class KeyboardViewController: UIInputViewController {
                 ])
             }
             self?.returnKeyWillInsert()
-            self?.textDocumentProxy.insertText("\n")
+            self?.documentTarget.insertText("\n")
             self?.observeDictationEdits(fromKeys: true)
             self?.typingLog?.context("return")
         }
@@ -851,7 +913,7 @@ final class KeyboardViewController: UIInputViewController {
         if wantsFull {
             let keyboard = FullKeyboardView(
                 model: viewModel,
-                target: DocumentProxyTextTarget { [weak self] in self?.textDocumentProxy }
+                target: documentTarget
             )
             keyboard.hostController = self
             keyboard.onPreferredHeightChange = { [weak self, weak keyboard] in
@@ -952,6 +1014,11 @@ final class KeyboardViewController: UIInputViewController {
             let kbSettings = FullKeyboardSettings()
             hapticsSetting = kbSettings.haptics
             hapticStrength = kbSettings.hapticStrength
+            let hardwareKeys: HardwareKeyDictation = FullKeyboardView.isPad ? kbSettings.hardwareKeyDictation : .off
+            if hardwareKeys != hardwareKeyDictation {
+                hardwareKeyDictation = hardwareKeys
+                forgetHardwareHold()
+            }
             let coreTicks = kbSettings.coreHapticsKeyTicks
             if coreTicks != usesCoreHapticsKeyTicks {
                 usesCoreHapticsKeyTicks = coreTicks
@@ -1035,12 +1102,13 @@ final class KeyboardViewController: UIInputViewController {
         }
         refreshColdStartURL(now: now, force: false)
         schedulePoll(force: false)
+        sleepOffScreenIfDone(now: now)
     }
 
     // MARK: - Delivering dictations
 
     /// The field the keyboard is in, when UIKit names it.
-    private var currentDocument: UUID? {
+    var currentDocument: UUID? {
         TypingLogTraits.documentIdentifier(of: textDocumentProxy)
     }
 
@@ -1152,7 +1220,7 @@ final class KeyboardViewController: UIInputViewController {
         } else if logDictationEdits.isTracking {
             logDictationEdits.finish(context)
         }
-        textDocumentProxy.insertText(insertion)
+        documentTarget.insertText(insertion)
         fullKeyboard?.didInsertDictation(insertion, before: context.before ?? "", after: context.after ?? "")
         typingLog?.dictation(
             source: source,
@@ -1214,7 +1282,7 @@ final class KeyboardViewController: UIInputViewController {
                 TypingLogField("inserted", .string(text)),
                 TypingLogField("src", .string("emoji_\(source)")),
             ])
-            self.textDocumentProxy.insertText(text)
+            self.documentTarget.insertText(text)
             self.observeDictationEdits(fromKeys: true)
             if let panel, entry < panel.library.entries.count {
                 panel.usage.record(panel.library.entries[entry].emoji)
@@ -1292,8 +1360,10 @@ final class KeyboardViewController: UIInputViewController {
             guard let self else { return }
             // Where the keyboard's memory is tight, the typing model makes room for dictation.
             KeyboardNeuralLM.shared.yieldForDictation()
+            // WebKit records only in a window.
+            let host = self.view.window == nil ? self.lastWindow : nil
             self.localDictation.start(
-                in: self.view,
+                in: host ?? self.view,
                 microphone: self.bridge.microphone,
                 pressedAt: self.takeHexKeyPress()
             )
@@ -1362,7 +1432,7 @@ final class KeyboardViewController: UIInputViewController {
     /// Records the Hex key's touch-down timestamp and silently pre-warms the HTML capture page
     /// without opening the audio session or `getUserMedia` until a tap or hold commits, so
     /// sliding onto the Hex menu never pauses music or flashes the microphone indicator.
-    private func hexKeyPressed(at time: TimeInterval) {
+    func hexKeyPressed(at time: TimeInterval) {
         hexKeyPressedAt = time
         guard viewModel.route == .inKeyboard,
               viewModel.stagePhase == .idle || viewModel.stagePhase == .failed else { return }

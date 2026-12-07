@@ -162,6 +162,15 @@ What the simulator proves and what only a physical iPhone can.
   Whether the simulator or an iPhone has a `UITextChecker` dictionary for
   `nb` decides Norwegian autocorrect, and `sv` Swedish's; how good those corrections are is
   unmeasured beyond the simulator's words in the Swedish pull request.
+- **Hold ⌥↓ to dictate (iPad hardware keyboard):** `HardwareHoldGestureTests` cover the hold,
+  its release, taps, travelling, typing, hosts that report twice, Hex's own edits and the
+  setting. Checked by hand on an iPad Pro 11-inch simulator (iPadOS 27.2) with raw key-down and
+  key-up events from a simulated hardware keyboard, the simulator's mock microphone and a
+  stand-in transcript: both modes, again and again in one `UITextView` and in Safari's textarea,
+  input and contenteditable, with live words typing into the field, and the on-screen keys with
+  the setting on. Unverified on an iPad: whether its keyboards report cursor keys to the
+  extension as the simulated one does, WebKit's microphone with the keys off screen, and how
+  each app behaves.
 - **Learn how I type:** Dictation edit inference (span location, word diff,
   outcomes, the learning threshold, and applying fixes) is covered by unit
   tests only. How much `documentContextBeforeInput` and

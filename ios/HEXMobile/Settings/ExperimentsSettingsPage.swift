@@ -122,7 +122,45 @@ struct ExperimentsSettingsPage: View {
                 )
             )
             .disabled(!cleanupAvailability.isAvailable)
+
+            if KeyboardSettingsPage.runsOnIPad {
+                SettingsDivider()
+                hardwareKeyRow
+            }
         }
+    }
+
+    private var hardwareKeyRow: some View {
+        let _ = revision
+        let selected = FullKeyboardSettings().hardwareKeyDictation
+        return VStack(alignment: .leading, spacing: 4) {
+            SettingsAdaptiveRow(title: String(localized: "Hold ⌥↓ to dictate")) {
+                Menu {
+                    ForEach(HardwareKeyDictation.allCases, id: \.self) { candidate in
+                        Button {
+                            FullKeyboardSettings().hardwareKeyDictation = candidate
+                            revision += 1
+                        } label: {
+                            if selected == candidate {
+                                Label(candidate.label, systemImage: "checkmark")
+                            } else {
+                                Text(candidate.label)
+                            }
+                        }
+                    }
+                } label: {
+                    SettingsMenuValue(value: selected.label)
+                }
+                .accessibilityLabel(String(localized: "Hold Option and Down Arrow to dictate"))
+            }
+            Text("On a hardware keyboard, while Hex is the keyboard in use. Dictates at the end of the text; ↓ or → held there does the same.")
+                .font(.footnote)
+                .foregroundStyle(HexTheme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 50)
     }
 
     private var whileDictatingRow: some View {
@@ -464,5 +502,15 @@ private struct KeyboardThemeRow: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 50)
+    }
+}
+
+private extension HardwareKeyDictation {
+    var label: String {
+        switch self {
+        case .off: String(localized: "Off")
+        case .holdToTalk: String(localized: "While held")
+        case .startAndStop: String(localized: "Start and stop")
+        }
     }
 }

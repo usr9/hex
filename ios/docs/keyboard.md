@@ -1318,6 +1318,38 @@ sliding in. Docked, a held key's accents show in Apple's iPad cells, half a key 
 `KeyboardMetrics.accentCellWidth`); floating, as on an iPhone. In the floating keyboard's
 emoji panel the category icons shrink to fit its 18.6 pt slots (17 pt in 22 pt and wider).
 
+### Hardware keyboard
+
+With a hardware keyboard, iPadOS runs the current third-party keyboard without its keys on
+screen. A keyboard extension gets none of the key presses: no `pressesBegan`, no
+`UIKeyCommand`, no `GCKeyboard` events, and Option alone changes nothing it can see (iPadOS
+27.2 simulator). Keys that move the cursor do call its `textDidChange`, once per key repeat
+and even with the cursor at the end of the text. Settings › Labs › **Hold ⌥↓ to dictate**
+(`experiments.hardwareKeyDictation`, shown only on an iPad, **Off** by default) reads a hold
+from that (`HardwareHoldGesture`): the same end of the text reported after the 0.4 s a held
+key waits and then twice more at its 0.1 s repeats, so about 0.6 s after the press, and let go
+after 0.35 s without a report. **While held** dictates until the keys are let go, as push to
+talk; **Start and stop** starts with one hold and finishes with the next. Both take the Hex
+key's own paths (`KeyboardViewController+HardwareKeys`) and never open Hex.
+
+- Hex must be the keyboard in use: with another one current, no Hex runs to see the keys.
+- ⌥↓ goes to the end of the paragraph, then to the next one's, so a hold dictates only from
+  the last paragraph, and at its end. Travelling down from higher up never starts one; let go
+  and hold again.
+- iPadOS doesn't say which key it was: ↓ or → held at the end does the same, and so does
+  Delete held in an empty field, or ↓ held through four or more blank lines. Letters, space,
+  Return, Delete in text and the other arrows don't. Hex's own edits and cursor moves, from the
+  keys on screen or live words, start nothing (`DocumentProxyTextTarget`'s `willEdit`).
+- It expects iPadOS's Key Repeat on, near its default 0.4 s and 0.1 s.
+- A field that has text but shows none of it (some terminals) is left alone.
+- After Hex typed, or with the keys on screen until then, the next hardware key takes the
+  keyboard out of its window and iPadOS says it disappeared, yet it stays connected to the
+  field. A hold then wakes it until the dictation is in (`wakeForHardwareKeys`), with the
+  capture page in the window it was last in, as WebKit doesn't record outside one. In **Start
+  and stop**, that can be what finishes the dictation, and the text goes in the same way.
+- With the keys off screen, the only sign of a recording is iPadOS's microphone indicator,
+  and the words themselves with live words set to Into field.
+
 ## Touch targets (full keyboard)
 
 Every point of the key area types a key: gaps

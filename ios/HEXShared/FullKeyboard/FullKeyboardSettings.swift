@@ -113,6 +113,7 @@ struct FullKeyboardSettings {
         static let quickAccents = "experiments.quickAccents"
         static let emojiShortcodes = "experiments.emojiShortcodes"
         static let smartContextAutocorrect = "experiments.smartContextAutocorrect"
+        static let hardwareKeyDictation = "experiments.hardwareKeyDictation"
     }
 
     private let defaults: UserDefaults?
@@ -454,6 +455,16 @@ struct FullKeyboardSettings {
     var smartContextAutocorrect: Bool {
         get { defaults?.object(forKey: Key.smartContextAutocorrect) as? Bool ?? false }
         nonmutating set { defaults?.set(newValue, forKey: Key.smartContextAutocorrect) }
+    }
+
+    /// Settings › Labs › Hold ⌥↓ to dictate, shown only on an iPad: the keys held on an
+    /// attached keyboard dictate (`HardwareHoldGesture`). Off by default, like every experiment: the
+    /// keyboard then reads nothing into the cursor's moves.
+    var hardwareKeyDictation: HardwareKeyDictation {
+        get {
+            defaults?.string(forKey: Key.hardwareKeyDictation).flatMap(HardwareKeyDictation.init(rawValue:)) ?? .off
+        }
+        nonmutating set { defaults?.set(newValue.rawValue, forKey: Key.hardwareKeyDictation) }
     }
 
     /// Settings › Keyboard › Auto-start: when the dictation bar starts dictating by itself.
